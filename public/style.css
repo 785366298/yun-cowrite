@@ -1,4 +1,4 @@
-/* 栖云小站 v2.0.0：MeetingWords 式单页共写——米白底、深灰正文、一个低饱和强调色。
+/* 栖云小站 v2.0.1：MeetingWords 式单页共写——米白底、深灰正文、一个低饱和强调色。
    系统无衬线，正文 16.5px / 行高 1.7；单栏纸面 800px，禁止左右分栏。 */
 :root{
   --paper:#faf9f6; --sheet:#fff; --ink:#2f3330; --muted:#7a8078; --line:#e7e4da;
@@ -114,6 +114,12 @@ dialog:has(.preview){width:min(940px,94vw)}
 .docSingle textarea{width:100%;min-height:calc(100svh - 210px);box-sizing:border-box;border:none;background:transparent;
   font-size:16.5px;line-height:1.7;padding:4px 2px;resize:none;caret-color:var(--accent)}
 .docSingle textarea:focus{outline:none}
+/* v2.0.1 细滚动条：淡色圆角，悬停稍明显（编辑区/预览代码块/历史） */
+.docSingle textarea,.previewMd pre,.histBody{scrollbar-width:thin;scrollbar-color:#cfd4c9 transparent}
+.docSingle textarea::-webkit-scrollbar,.previewMd pre::-webkit-scrollbar,.histBody::-webkit-scrollbar{width:6px;height:6px}
+.docSingle textarea::-webkit-scrollbar-track,.previewMd pre::-webkit-scrollbar-track,.histBody::-webkit-scrollbar-track{background:transparent}
+.docSingle textarea::-webkit-scrollbar-thumb,.previewMd pre::-webkit-scrollbar-thumb,.histBody::-webkit-scrollbar-thumb{background:#cfd4c9;border-radius:999px}
+.docSingle textarea::-webkit-scrollbar-thumb:hover,.previewMd pre::-webkit-scrollbar-thumb:hover,.histBody::-webkit-scrollbar-thumb:hover{background:#a9b3a4}
 .previewMd{min-height:calc(100svh - 210px);line-height:1.7;font-size:16.5px;padding:4px 2px}
 .previewMd pre{background:var(--pale);padding:14px;border-radius:10px;overflow:auto}
 .previewMd code{background:var(--pale);padding:1px 5px;border-radius:5px}

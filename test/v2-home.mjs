@@ -172,6 +172,7 @@ await scenario('布局 CSS：800px 单栏、16.5px/1.7、手机图标按钮、�
   const css = readFileSync('public/style.css', 'utf8');
   check(/#editor\{max-width:800px/.test(css), '编辑区应 800px 居中');
   check(css.includes('font-size:16.5px') && css.includes('line-height:1.7'), '正文 16.5px 行高 1.7');
+  check(css.includes('scrollbar-width:thin') && css.includes('::-webkit-scrollbar-thumb') && css.includes('border-radius:999px'), 'v2.0.1 细淡圆角滚动条');
   check(css.includes('--paper:#faf9f6') && css.includes('caret-color:var(--accent)'), '米白底+强调色光标');
   check(/@media\(max-width:680px\)[\s\S]*\.topLabel\{display:none\}/.test(css), '手机顶栏只留图标');
   check(/\.driveBtn\{border:1px solid/.test(css), '网盘按钮描边');
