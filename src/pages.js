@@ -1,4 +1,4 @@
-// v2.0.0 页面壳：主页即协作文档（单栏纸面、薄顶栏），网盘按钮右上角描边。
+// v2.0.2 页面壳：主页即协作文档（单栏纸面、薄顶栏），网盘按钮右上角描边。
 function escape(value) {
   return String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
     .replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -23,10 +23,10 @@ function shell(c, title, content, status = 200, interactive = false, local = fal
     <meta name="viewport" content="width=device-width,initial-scale=1">
     ${opts.noindex ? '<meta name="robots" content="noindex,nofollow">' : ''}<meta name="theme-color" content="#faf9f6"><title>${escape(title)} · 栖云小站 Qiyun</title>
     <link rel="stylesheet" href="/style.css">${interactive ? '<script type="module" src="/app.js"></script>' : ''}</head>
-    <body data-id="${escape(user?.id)}" data-role="${escape(user?.role)}" data-site="${site}" data-local="${local ? 1 : 0}"${opts.editor ? ' class="editorBody"' : ''}>
+    <body data-id="${escape(user?.id)}" data-role="${escape(user?.role)}" data-site="${site}" data-local="${local ? 1 : 0}"${opts.editor ? ' class="editorBody"' : opts.bodyClass ? ` class="${opts.bodyClass}"` : ''}>
     ${header}
     <main${opts.editor ? ' class="paperMain"' : ''}>${content}</main>
-    ${opts.minimal ? '' : `<footer><span>栖云小站 · Qiyun · v2.0.0</span><span>${SUBTITLE}</span></footer>`}
+    ${opts.minimal ? '' : `<footer><span>栖云小站 · Qiyun · v2.0.2</span><span>${SUBTITLE}</span></footer>`}
     <dialog id="dialog"></dialog><div id="toast" role="status" hidden></div></body></html>`, status);
 }
 export function errorPage(c, problem) {
@@ -126,5 +126,5 @@ export function page(c, title, stats, local, docRef) {
     default:
       content = account(path, title);
   }
-  return shell(c, title, content, 200, true, local);
+  return shell(c, title, content, 200, true, local, path === '/drive' ? { bodyClass: 'driveBody' } : {});
 }

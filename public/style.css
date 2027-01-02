@@ -1,4 +1,4 @@
-/* 栖云小站 v2.0.1：MeetingWords 式单页共写——米白底、深灰正文、一个低饱和强调色。
+/* 栖云小站 v2.0.2：MeetingWords 式单页共写——米白底、深灰正文、一个低饱和强调色。
    系统无衬线，正文 16.5px / 行高 1.7；单栏纸面 800px，禁止左右分栏。 */
 :root{
   --paper:#faf9f6; --sheet:#fff; --ink:#2f3330; --muted:#7a8078; --line:#e7e4da;
@@ -137,6 +137,35 @@ dialog:has(.preview){width:min(940px,94vw)}
 .histBody{white-space:pre-wrap;max-height:55vh;overflow:auto}
 #historyBox{margin:0 0 18px}
 
+/* v2.0.2 网盘页紧凑一档：只作用于 /drive（body.driveBody），文档页不受影响 */
+body.driveBody{max-width:920px;padding:0 20px;font-size:14.5px;line-height:1.55}
+.driveBody .siteTop{padding:10px 0;gap:10px}
+.driveBody .brand{font-size:15px}
+.driveBody .siteTop nav a{font-size:14px}
+.driveBody .heading{margin:16px 0 12px}
+.driveBody h1{font-size:20px}
+.driveBody h2{font-size:16px}
+.driveBody button,.driveBody .btn{padding:5px 12px;border-radius:8px;font-size:14px;line-height:1.45}
+.driveBody .link{padding:2px 0}
+.driveBody .row,.driveBody .heading,.driveBody .item{gap:10px}
+.driveBody .toolbar{margin:10px 0}
+.driveBody .card{padding:14px 18px;border-radius:12px}
+.driveBody .card+.card,.driveBody #transfer{margin:10px 0}
+.driveBody .item{gap:10px;padding:8px 0;margin-top:6px}
+.driveBody .item .row{font-size:13.5px;gap:8px}
+.driveBody .info{gap:1px;min-width:min(180px,100%)}
+.driveBody small,.driveBody .muted{font-size:12.5px}
+.driveBody input{padding:6px 10px;border-radius:8px}
+.driveBody #search input{max-width:220px;padding:5px 10px}
+.driveBody progress{height:10px;margin:5px 0}
+.driveBody .empty{padding:20px 10px}
+.driveBody .warning{padding:8px 12px;font-size:14px}
+.driveBody footer{margin-top:32px;padding:14px 0 20px;font-size:12px}
+.driveBody .bulkBar{gap:8px;margin:8px 0 2px;font-size:13.5px}
+.driveBody .bulkAll{display:inline-flex;flex-direction:row;align-items:center;gap:5px;font-size:13.5px;font-weight:550;cursor:pointer}
+.driveBody .pick{width:16px;height:16px;flex:none;accent-color:var(--accent);cursor:pointer;margin:0}
+.driveBody select{font:inherit;color:var(--ink);border:1px solid #d8dcd2;border-radius:8px;background:#fff;padding:6px 10px;width:100%}
+
 @media(max-width:900px){.brandSub{display:none}}
 @media(max-width:680px){
   body{padding:0 16px;font-size:16px}
@@ -161,4 +190,11 @@ dialog:has(.preview){width:min(940px,94vw)}
   #search{width:100%}
   #search input{max-width:none}
   footer{margin-top:40px;font-size:12px}
+
+  /* 网盘手机端：紧凑但触控目标不小于约 40px */
+  body.driveBody{padding:0 12px;font-size:14px}
+  .driveBody button,.driveBody .btn{min-height:40px;padding:7px 12px}
+  .driveBody .item{padding:10px 0}
+  .driveBody .card{padding:12px 14px}
+  .driveBody #search input{max-width:none}
 }

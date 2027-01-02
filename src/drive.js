@@ -28,11 +28,30 @@ export async function mkdir(c) {
   await run(c, 'INSERT INTO folders(id,parent_id,name,created_at) VALUES(?,?,?,?)', id, parent?.id || null, filename(data.name), now());
   return json({ id });
 }
+export async function folders(c) {
+  return json(await all(c, 'SELECT id,path FROM folder_paths ORDER BY path'));
+}
+// PATCH：改名和/或移动（parent 为目标文件夹 id，空字符串=根目录）。批量移动逐个调用本接口。
 export async function rename(c, id) {
   const folder = c.url.pathname.startsWith('/api/drive/folders/');
-  const stmt = folder ? 'UPDATE folders SET name=?,updated_at=? WHERE id=? AND deleted_at IS NULL' :
-    'UPDATE files SET name=?,updated_at=? WHERE id=? AND deleted_at IS NULL';
-  found((await run(c, stmt, filename((await body(c)).name), now(), id)).meta.changes);
+  const data = await body(c);
+  const sets = [], args = [];
+  if (data.name != null) { sets.push('name=?'); args.push(filename(data.name)); }
+  if (data.parent != null) {
+    const target = await findFolder(c, data.parent);
+    if (folder && target) {
+      check(target.id !== id, 400, '不能把文件夹移进它自己');
+      const paths = await all(c, 'SELECT id,path FROM folder_paths WHERE id IN (?,?)', id, target.id);
+      const self = paths.find(r => r.id === id), dest = paths.find(r => r.id === target.id);
+      check(self && dest && !dest.path.startsWith(self.path + '/'), 400, '不能把文件夹移进它的子文件夹');
+    }
+    sets.push(folder ? 'parent_id=?' : 'folder_id=?');
+    args.push(target?.id || null);
+  }
+  check(sets.length, 400, '没有要修改的内容');
+  sets.push('updated_at=?'); args.push(now(), id);
+  const stmt = `UPDATE ${folder ? 'folders' : 'files'} SET ${sets.join(',')} WHERE id=? AND deleted_at IS NULL`;
+  found((await run(c, stmt, ...args)).meta.changes);
   return json();
 }
 export async function rmdir(c, id) {

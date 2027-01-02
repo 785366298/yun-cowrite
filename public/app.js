@@ -139,7 +139,7 @@ function preview(name,mime,path) {
 function canPreview(name,mime) {
   return mime!=='application/octet-stream' && !/\.(svgz?|x?html?|xml|xht|mhtml?|js|css|php|shtml)$/i.test(name);
 }
-const line = (name,desc,tools) => box('item',box('info',name,small(desc)),box('row',...tools));
+const line = (name,desc,tools,pick) => box('item',pick||null,box('info',name,small(desc)),box('row',...tools));
 function shareDialog(file) {
   ask('分享单个文件',[
     small(file.name+' · 下列选项均可留空'),
@@ -154,7 +154,60 @@ function shareDialog(file) {
   },'生成链接');
 }
 let folder='', trash=false, search='';
+// 网盘多选：path -> {path,name}，当前列表项供全选；切目录/搜索/回收站时在 loadDrive 清空。
+let selected=new Map(), currentItems=[];
+function pickBox(item) {
+  const box=el('input',{type:'checkbox',className:'pick','aria-label':'选择 '+item.name});
+  box.checked=selected.has(item.path);
+  box.onchange=()=>{ box.checked?selected.set(item.path,item):selected.delete(item.path); refreshBulk(); };
+  return box;
+}
+let bulkBar=null;
+function refreshBulk() {
+  if (!bulkBar) return;
+  const n=selected.size;
+  bulkBar.querySelector('.bulkCount').textContent=n?`已选 ${n} 项`:'';
+  bulkBar.querySelectorAll('.bulkAct').forEach(b=>b.disabled=!n);
+  const all=bulkBar.querySelector('.pickAll');
+  all.checked=currentItems.length>0 && currentItems.every(i=>selected.has(i.path));
+  all.indeterminate=!all.checked && n>0;
+}
+async function bulkRun(action) {
+  const items=[...selected.values()];
+  let ok=0; const failed=[];
+  for (const item of items) {
+    try { await action(item); ok++; } catch { failed.push(item.name); }
+  }
+  await loadDrive();
+  notice(`完成 ${ok} 项`+(failed.length?`，失败 ${failed.length} 项：${failed.join('、')}`:''));
+}
+function bulkToolbar() {
+  const all=el('input',{type:'checkbox',className:'pick pickAll','aria-label':'全选'});
+  all.onchange=()=>{
+    selected=all.checked?new Map(currentItems.map(i=>[i.path,i])):new Map();
+    document.querySelectorAll('#listing .pick[data-path]').forEach(b=>b.checked=selected.has(b.dataset.path));
+    refreshBulk();
+  };
+  const acts=trash
+    ? [btn('批量恢复',()=>bulkRun(i=>api(i.path+'/restore','POST')),'ghost bulkAct')]
+    : [btn('批量移动',async()=>{
+        const dirs=await api('drive/folders');
+        const select=el('select',{name:'parent','aria-label':'目标文件夹'},
+          el('option',{value:''},'全部文件（根目录）'),
+          ...dirs.map(d=>el('option',{value:d.id},d.path)));
+        ask('移动已选 '+selected.size+' 项到',[el('label',{},'目标文件夹',select)],
+          data=>bulkRun(i=>api(i.path,'PATCH',{parent:data.parent})));
+      },'ghost bulkAct'),
+       btn('批量移入回收站',()=>confirmAction('将已选 '+selected.size+' 项移入回收站？',
+         [...selected.values()].map(i=>i.name).join('、'),
+         ()=>bulkRun(i=>api(i.path,'DELETE'))),'ghost bulkAct')];
+  bulkBar=box('row bulkBar',el('label',{className:'bulkAll'},all,'全选'),
+    el('span',{className:'bulkCount muted'}),...acts);
+  refreshBulk();
+  return bulkBar;
+}
 async function loadShares() {
+  selected=new Map(); currentItems=[]; bulkBar=null;
   const list=await api('drive/shares');
   $('#listing').replaceChildren(heading('分享管理'),...list.map(s=>{
     const status = s.revoked?'已撤销':s.expires_at && s.expires_at*1000<=Date.now()?'已过期':
@@ -192,27 +245,37 @@ btn('重命名',()=>rename(path,file.name)),
         await api(path,'DELETE'); await loadDrive();
       }),'link danger'));
   }
+  const item={path,name:file.name};
+  currentItems.push(item);
+  const pick=pickBox(item); pick.dataset.path=path;
   return line((file.type==='folder'?'▰　':'')+file.name,size(file.size)+' · '+date(file.deleted_at||file.created_at)+
-    (file.purging?' · 清除中，暂不可恢复':''),tools);
+    (file.purging?' · 清除中，暂不可恢复':''),tools,pick);
 }
 async function loadDrive() {
   const query = new URLSearchParams({folder,trash:trash?'1':'0',q:search});
   const data=await api('drive?'+query);
+  selected=new Map(); currentItems=[];
   const list=$('#listing');
   list.replaceChildren(heading(search?'搜索结果':trash?'回收站':data.folder?.name || '全部文件'));
   if (trash) list.append(small('回收站仍占容量。超过 7 天后自动清除，恢复或彻底删除文件夹会处理整个目录。'));
   if (search) list.append(btn('清除搜索',()=>navigate(folder,trash)));
   else if (data.folder) list.append(btn('← 返回上一级',()=>navigate(data.folder.parent_id)));
+  const rows=[];
   for (const dir of data.folders) {
     const path='drive/folders/'+dir.id;
-    list.append(line(btn('▰　'+dir.name,()=>navigate(dir.id)),'文件夹',[
+    const item={path,name:dir.name};
+    currentItems.push(item);
+    const pick=pickBox(item); pick.dataset.path=path;
+    rows.push(line(btn('▰　'+dir.name,()=>navigate(dir.id)),'文件夹',[
       btn('重命名',()=>rename(path,dir.name)),
       btn('移入回收站',()=>confirmAction('将空文件夹移入回收站？',dir.name,async()=>{
         await api(path,'DELETE'); await loadDrive();
       }),'link danger')
-    ]));
+    ],pick));
   }
-  list.append(...data.files.map(fileLine));
+  rows.push(...data.files.map(fileLine));
+  if (rows.length) list.append(bulkToolbar());
+  list.append(...rows);
   if (!data.files.length && !data.folders.length) list.append(empty(search?'没有匹配的文件':trash?'回收站是空的':'还没有文件，上传一份吧。'));
 }
 async function navigate(id='',recycle=false) {

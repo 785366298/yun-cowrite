@@ -40,6 +40,7 @@ route('admin','DELETE','admin/muse/token', museAdmin.manage);
 route('admin','GET','admin/usage', async c => json(await usage(c)));
 route('admin','GET','drive', drive.list);
 route('admin','POST','drive/folders', drive.mkdir);
+route('admin','GET','drive/folders', drive.folders);
 route('admin','PATCH','drive/folders/:id', drive.rename);
 route('admin','DELETE','drive/folders/:id', drive.rmdir);
 route('admin','POST','drive/folders/:id/restore', drive.restore);

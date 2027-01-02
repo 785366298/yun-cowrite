@@ -147,6 +147,7 @@ await scenario('网盘按钮与权限：游客跳登录、成员进不去、管�
   await api('drive', 'GET', member, undefined, 403);
   const page = await (await req('/drive', { cookie: admin })).text();
   check(page.includes('私人网盘') && page.includes('上传文件'), '管理员应能进网盘');
+  check(page.includes('class="driveBody"'), 'v2.0.2 网盘页应带紧凑布局类');
   const data = new TextEncoder().encode('栖云 v2 网盘往返测试');
   await req('/api/drive/files?name=' + encodeURIComponent('v2测试.txt'),
     { method: 'POST', cookie: admin, data });
@@ -177,6 +178,9 @@ await scenario('布局 CSS：800px 单栏、16.5px/1.7、手机图标按钮、�
   check(/@media\(max-width:680px\)[\s\S]*\.topLabel\{display:none\}/.test(css), '手机顶栏只留图标');
   check(/\.driveBtn\{border:1px solid/.test(css), '网盘按钮描边');
   check(!css.includes('grid-template-columns:1fr 1fr'), '禁止左右分栏');
+  check(/body\.driveBody\{max-width:920px[^}]*font-size:14\.5px/.test(css), 'v2.0.2 网盘页收窄 920px 字号 14.5');
+  check(/\.driveBody \.item\{[^}]*padding:8px 0/.test(css) && /\.driveBody button[^}]*padding:5px 12px/.test(css), 'v2.0.2 网盘列表行与按钮内边距减小');
+  check(/@media\(max-width:680px\)[\s\S]*\.driveBody button[^}]*min-height:40px/.test(css), 'v2.0.2 网盘手机触控目标不小于 40px');
   new Function(readFileSync('public/app.js', 'utf8')); // 前端脚本须能解析（只解析不执行）
 });
 
@@ -199,6 +203,36 @@ await scenario('0005 迁移只清旧协作文档，账号等其它数据不动',
     check(db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 1, '账号不应动');
     check(db.prepare('PRAGMA foreign_key_check').all().length === 0, '外键应完好');
   } finally { db.close(); }
+});
+
+await scenario('网盘多选批量：移动/删除进回收站/批量恢复/全选逻辑', async () => {
+  const app = readFileSync('public/app.js', 'utf8');
+  for (const label of ['全选', '已选 ', '批量移入回收站', '批量移动', '批量恢复', 'pickAll', 'currentItems'])
+    check(app.includes(label), '前端应有多选逻辑: ' + label);
+  const dir = await api('drive/folders', 'POST', admin, { name: '批量目标', parent: '' });
+  const ids = [];
+  for (const name of ['批量甲.txt', '批量乙.txt']) {
+    await req('/api/drive/files?name=' + encodeURIComponent(name),
+      { method: 'POST', cookie: admin, data: new TextEncoder().encode(name) });
+    ids.push((await api('drive', 'GET', admin)).files.find(f => f.name === name).id);
+  }
+  // 批量移动：逐个 PATCH parent（前端 bulkRun 同款调用）
+  for (const id of ids) await api('drive/files/' + id, 'PATCH', admin, { parent: dir.id });
+  const inDir = await api('drive?folder=' + dir.id, 'GET', admin);
+  check(ids.every(id => inDir.files.some(f => f.id === id)), '两文件应都移入目标文件夹');
+  check((await api('drive/folders', 'GET', admin)).some(d => d.id === dir.id && d.path.includes('批量目标')),
+    '文件夹全列表应含目标及路径');
+  await api('drive/files/' + ids[0], 'PATCH', member, { parent: '' }, 403);
+  await api('drive/folders/' + dir.id, 'PATCH', admin, { parent: dir.id }, 400);
+  // 批量删除只进回收站
+  for (const id of ids) await api('drive/files/' + id, 'DELETE', admin);
+  const trashList = await api('drive?trash=1', 'GET', admin);
+  check(ids.every(id => trashList.files.some(f => f.id === id)), '批量删除后应在回收站');
+  check(!(await api('drive?folder=' + dir.id, 'GET', admin)).files.length, '原文件夹应已空');
+  // 回收站批量恢复
+  for (const id of ids) await api('drive/files/' + id + '/restore', 'POST', admin);
+  const back = await api('drive?folder=' + dir.id, 'GET', admin);
+  check(ids.every(id => back.files.some(f => f.id === id)), '批量恢复后应回到原文件夹');
 });
 
 server.close();
