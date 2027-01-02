@@ -37,7 +37,7 @@ await scenario('建管理员、成员，游客看不到文档列表', async () =
   await api('docs', 'GET', null, undefined, 401);
   const page = await (await req('/board')).text();
   check(page.includes('新建匿名文档') && !page.includes('id="docs"'), '游客页应有匿名新建、无文档列表');
-  check(page.includes('>文档</a>'), '导航应为文档');
+  check(page.includes('新建匿名文档'), '游客文档页应有匿名新建');
 });
 
 await scenario('建/改文档、版本与编辑标注', async () => {
@@ -119,7 +119,7 @@ await scenario('Markdown 渲染转义原始 HTML（前端源码核查）', async
   check(app.includes("replaceAll('<','&lt;')"), '渲染前须转义');
   check(!app.includes('留言板'), '前端不应再有留言板');
   const home = await (await req('/', { cookie: admin })).text();
-  check(home.includes('最近文档'));
+  check(home.includes('id="editor"') && home.includes('data-ref="home"') && !home.includes('最近文档'), '主页应直接是编辑器');
 });
 
 await scenario('只读链接能看不能改、接口层拒绝、编辑链接不受影响', async () => {
@@ -134,7 +134,7 @@ await scenario('只读链接能看不能改、接口层拒绝、编辑链接不�
   check(edit.mode === 'edit', '生成只读链接不应关掉编辑链接');
   const page = await (await req(sharePath)).text();
   check(page.includes('noindex'), '分享页须 noindex');
-  check(!page.includes('href="/drive"') && !page.includes('href="/board"'), '分享页不应有站内导航');
+  check(page.includes('id="driveBtn"') && page.includes('href="/login?next=/drive"') && !page.includes('href="/board"'), '分享页右上角网盘按钮未登录应跳登录、无文档列表入口');
 });
 
 await scenario('三方合并：同段冲突两边都留、异段自动合并', async () => {

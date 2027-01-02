@@ -132,7 +132,7 @@ scenario('03 统一 401，Cookie 无效，失败加严及普通频率限制',asy
 });
 scenario('04 health、建夹、目录归属、分页排序搜索、旧网盘摘要与详情',async s=>{
   const health=await s.get('health');
-  assert.equal(health.version,'1.3.3');
+  assert.equal(health.version,'2.0.0');
   assert.equal(health.capacity.remaining,8_000_000_000);
   assert.ok(!JSON.stringify(health).includes('B2_'));
   const root=await s.folder('散记');

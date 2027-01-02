@@ -60,6 +60,7 @@ route('admin','PUT','drive/uploads/:id/:n', drive.part);
 route('admin','POST','drive/uploads/:id/complete', drive.complete);
 route('admin','DELETE','drive/uploads/:id', drive.abort);
 route('public','POST','docs/anon', docs.createAnon);
+route('user','GET','docs/latest', docs.latest);
 route('user','GET','docs', docs.list);
 route('user','POST','docs', docs.create);
 route('user','GET','docs/:id', docs.get);
@@ -74,6 +75,10 @@ route('user','POST','docs/:id/history-restore', docs.historyRestore);
 route('public','GET','doc-share/:token', docs.guestGet);
 route('public','PUT','doc-share/:token', docs.guestPut);
 route('public','GET','doc-share/:token/export', docs.guestDownload);
+route('public','POST','doc-share/:token/share', docs.guestShare);
+route('public','DELETE','doc-share/:token/share', docs.guestUnshare);
+route('public','GET','doc-share/:token/history/:n', docs.guestHistoryGet);
+route('public','POST','doc-share/:token/history-restore', docs.guestHistoryRestore);
 
 function authorize(c, access) {
   if (access === 'public') return;
@@ -86,7 +91,7 @@ function csrf(c, form = false) {
   check((!origin || same) && c.req.headers.get('sec-fetch-site') !== 'cross-site' &&
     (form ? same : c.req.headers.get('x-qiyun') === '1'), 403, '请求来源验证失败，请刷新页面后重试');
 }
-const titles = { '/': '首页', '/board': '文档', '/drive': '私人网盘', '/admin': '小站管理',
+const titles = { '/': '栖云小站', '/board': '全部文档', '/drive': '私人网盘', '/admin': '小站管理',
   '/login': '登录', '/register': '邀请码注册', '/setup': '首次设置' };
 async function dispatch(c) {
   const path = c.url.pathname;
@@ -119,10 +124,14 @@ async function dispatch(c) {
     return page(c, '协作文档', null, bypass(c), docPage[1] === 'doc' ? docPage[2] : 'share:' + docPage[2]);
   }
   check(method === 'GET' && Object.hasOwn(titles,path), 404, '没有找到这一页');
+  // 网盘/后台：未登录跳登录页（登录后回跳），已登录非管理员 403。
+  if ((path === '/drive' || path === '/admin') && !c.user)
+    return new Response(null, { status: 302, headers: { Location: '/login?next=' + path } });
   if (path === '/drive' || path === '/admin') authorize(c,'admin');
   if (path === '/setup') check(await auth.setupOpen(c), 403, '首次设置已关闭');
   const stats = path === '/' && c.user?.role === 'admin' ? await usage(c) : null;
-  return page(c, titles[path], stats, bypass(c));
+  // v2.0.0：主页就是协作文档页，打开即写（前端解析「上次那篇」）。
+  return page(c, titles[path], stats, bypass(c), path === '/' ? 'home' : undefined);
 }
 
 function secured(response) {

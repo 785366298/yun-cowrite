@@ -153,7 +153,8 @@ try {
     await api('board','POST',null,form('游客'),401);
     await api('board','POST',null,form('',[['图.png',png,'image/png']]),401);
     await api('drive/files','POST',null,png,401);
-    await request('/admin',{expect:401});
+    const adminRedirect = await request('/admin',{expect:302});
+    check(adminRedirect.headers.get('location') === '/login?next=/admin', '未登录进后台应跳登录');
   });
   await scenario('文件夹、上传下载、范围、改名、搜索、回收站与彻删', async () => {
     const folder = await drive('/folders','POST',{name:'初春'});

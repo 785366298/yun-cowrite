@@ -1,6 +1,6 @@
 {
   "name": "qiyun",
-  "version": "1.3.3",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
     "test:muse": "node test/muse-api.mjs",
     "test:local": "node test/integration.mjs --in-process",
     "test:memory": "node test/integration.mjs --in-process --memory",
-    "test:docs": "node test/docs.mjs"
+    "test:docs": "node test/docs.mjs",
+    "test:v2": "node test/v2-home.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.50.0"

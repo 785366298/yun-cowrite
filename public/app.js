@@ -122,7 +122,9 @@ if ($('#logout')) $('#logout').onclick=()=>perform(async()=>{
 if ($('#account')) bind($('#account'),async data=>{
   const page=location.pathname.slice(1);
   await api(page,'POST',Object.fromEntries(data));
-  location.replace(page==='login' ? '/' : '/login');
+  // 网盘按钮未登录跳登录时带 next=/drive，登录后直接进网盘；只允许站内简单路径防开放重定向。
+  const next = new URLSearchParams(location.search).get('next');
+  location.replace(page==='login' ? (/^\/[a-z]+$/.test(next || '') ? next : '/') : '/login');
 });
 
 // 通过 DOM 文本节点呈现用户输入，链接仅由内部路由和资源 UUID 组成。
@@ -459,7 +461,7 @@ if ($('#newDoc')) $('#newDoc').onclick = () => perform(async () => {
   location.assign('/doc/'+id);
 });
 if ($('#docSearch')) $('#docSearch').oninput = () => perform(loadDocs);
-if ($('#importDoc')) $('#importDoc').onchange = e => perform(async () => {
+if ($('#importDoc') && !$('#editor')) $('#importDoc').onchange = e => perform(async () => {
   const file = e.target.files[0]; if (!file) return;
   const text = await file.text();
   const title = file.name.replace(/\.(md|markdown|txt)$/i,'').slice(0,120) || '导入的文档';
@@ -473,9 +475,30 @@ if ($('#newAnonDoc')) $('#newAnonDoc').onclick = () => perform(async () => {
 if ($('#docs') || $('#recentDocs')) perform(loadDocs);
 
 if ($('#editor')) perform(async () => {
-  const ref = $('#editor').dataset.ref;
+  // v2.0.0 主页即文档：ref=home 时解析「上次那篇」——
+  // 登录用户取服务端最近编辑的一篇（没有就新建空白）；匿名访客用本机记住的编辑链接
+  // （第一次打开自动建一篇空白匿名文档并记住，刷新仍是这篇；不把他人的文档暴露给匿名访客）。
+  const homeKey = 'qiyun-home-token';
+  let ref = $('#editor').dataset.ref;
+  const isHome = ref === 'home';
+  if (isHome && me) {
+    const {doc} = await api('docs/latest');
+    ref = doc ? doc.id : (await api('docs','POST',{})).id;
+  } else if (isHome) {
+    let token = localStorage.getItem(homeKey);
+    if (token) {
+      try { await api('doc-share/'+token+'?name='+encodeURIComponent(localStorage.getItem('qiyun-guest-name') || '访客')); }
+      catch { token = null; }
+    }
+    if (!token) {
+      token = (await api('docs/anon','POST',{})).path.slice(3);
+      localStorage.setItem(homeKey, token);
+    }
+    ref = 'share:'+token;
+  }
   const guest = ref.startsWith('share:');
-  const base = guest ? 'doc-share/'+ref.slice(6) : 'docs/'+ref;
+  const guestToken = guest ? ref.slice(6) : null;
+  const base = guest ? 'doc-share/'+guestToken : 'docs/'+ref;
   const draftKey = 'qiyun-draft:'+ref;
   const nameKey = 'qiyun-guest-name';
   if (guest) {
@@ -492,6 +515,7 @@ if ($('#editor')) perform(async () => {
   const colors = ['#1f5b4e','#b3541e','#31588f','#7a3b69','#8a6d1a','#a02c2c','#2c6e7a','#5b4a8a'];
   const colorOf = name => colors[[...name].reduce((a,ch)=>a+ch.codePointAt(0),0) % colors.length];
   function showParticipants(people) {
+    $('#onlineCount').textContent = people?.length ? people.length+' 人在线' : '';
     $('#participants').replaceChildren(...(people||[]).map(p => {
       const lineNo = p.cursor == null ? '' : ' · 第 '+(bodyEl.value.slice(0,p.cursor).split('\n').length)+' 行';
       return el('span',{className:'chip',title:p.name+lineNo,
@@ -502,13 +526,14 @@ if ($('#editor')) perform(async () => {
     editsCache = edits || [];
     $('#docEdits').replaceChildren(...editsCache.map(e => box('row',
       small('v'+e.version+' · '+e.editor+' · '+date(e.created_at)),
-      e.snap && !guest ? btn('查看', async () => {
+      e.snap && !readOnly ? btn('查看', async () => {
         const h = await api(base+'/history/'+e.version);
         pop('v'+e.version+' · '+e.editor, el('pre',{className:'histBody'}, h.body || '（空）'));
       }) : null,
-      e.snap && !guest && !readOnly ? btn('恢复此版', () =>
+      e.snap && !readOnly ? btn('恢复此版', () =>
         confirmAction('恢复到 v'+e.version+'？','当前内容会先存为一个新版本，不会丢失。', async () => {
-          const r = await api(base+'/history-restore','POST',{ version: e.version });
+          const r = await api(base+'/history-restore','POST',
+            { version: e.version, ...(guest ? { nickname: nick() } : {}) });
           version = r.version; baseBody = r.body; baseTitle = r.title;
           titleEl.value = r.title; bodyEl.value = r.body; dirty = false;
           localStorage.removeItem(draftKey); markSaved(r.updatedBy, r.updatedAt);
@@ -538,6 +563,7 @@ if ($('#editor')) perform(async () => {
     if (doc.mode === 'read') {
       readOnly = true;
       bodyEl.readOnly = true; titleEl.readOnly = true;
+      if ($('#importItem')) $('#importItem').hidden = true;
       if ($('#nickname')) $('#nickname').disabled = false;
       state.textContent = '只读链接 · '+doc.updatedBy+' 修改于 '+date(doc.updatedAt)+' · v'+doc.version;
     } else markSaved(doc.updatedBy, doc.updatedAt);
@@ -629,28 +655,80 @@ if ($('#editor')) perform(async () => {
     const pv = $('#docPreview'), showPv = pv.hidden;
     if (showPv) pv.innerHTML = md(bodyEl.value);
     pv.hidden = !showPv; bodyEl.hidden = showPv;
-    $('#togglePreview').textContent = showPv ? '编辑' : '预览';
+    $('#togglePreview .topLabel').textContent = showPv ? '编辑' : '预览';
+    $('#togglePreview').title = showPv ? '编辑' : '预览';
   };
   $('#historyDoc').onclick = () => { $('#historyBox').hidden = !$('#historyBox').hidden; };
-  if ($('#shareDoc')) $('#shareDoc').onclick = () => perform(async () => {
-    const daysField = field('有效天数（0=长期）','days',{type:'number',value:0,min:0,max:3650});
-    pop('分享这篇文档',
-      el('p',{},'链接就是钥匙：拿到的人不用注册。换新链接后旧的立即失效。'),
-      el('label',{},'有效天数（0 表示长期）', daysField.querySelector('input')),
-      btn('生成编辑链接', async () => {
-        const r = await api(base+'/share','POST',{ mode:'edit', days:Number(daysField.querySelector('input').value)||0 });
-        reveal('编辑链接（能看能写）', location.origin + r.path);
-      },'btn'),
-      btn('生成只读链接', async () => {
-        const r = await api(base+'/share','POST',{ mode:'read', days:Number(daysField.querySelector('input').value)||0 });
-        reveal('只读链接（只能看）', location.origin + r.path);
-      },'btn ghost'));
+  $('#newDocTop').onclick = () => perform(async () => {
+    if (me) { const {id} = await api('docs','POST',{}); location.assign('/doc/'+id); }
+    else {
+      const {path} = await api('docs/anon','POST',{});
+      if (isHome) { localStorage.setItem(homeKey, path.slice(3)); location.assign('/'); }
+      else location.assign(path);
+    }
   });
-  if ($('#unshareDoc')) $('#unshareDoc').onclick = () =>
-    confirmAction('关闭全部链接？','编辑和只读链接将立即失效。', async () => {
-      await api(base+'/share','DELETE'); notice('分享已关闭'); });
+  if ($('#importDoc')) $('#importDoc').onchange = e => perform(async () => {
+    const file = e.target.files[0]; if (!file) return;
+    const text = await file.text();
+    const title = file.name.replace(/\.(md|markdown|txt)$/i,'').slice(0,120) || '导入的文档';
+    if (me) { const {id} = await api('docs','POST',{ title, body: text }); location.assign('/doc/'+id); }
+    else {
+      const {path} = await api('docs/anon','POST',{ title, body: text });
+      if (isHome) { localStorage.setItem(homeKey, path.slice(3)); location.assign('/'); }
+      else location.assign(path);
+    }
+  });
+  $('#shareDoc').onclick = () => perform(async () => {
+    if (readOnly) {
+      reveal('只读链接（只能看）', location.href);
+      return;
+    }
+    const daysField = field('有效天数（0=长期）','days',{type:'number',value:0,min:0,max:3650});
+    const days = () => Number(daysField.querySelector('input').value) || 0;
+    const parts = [
+      el('p',{},'链接就是钥匙：拿到的人不用注册免登录。换新或关闭后旧链接立即失效；不设有效期则长期有效。'),
+      el('label',{},'有效天数（0 表示长期）', daysField.querySelector('input'))
+    ];
+    if (guest) {
+      // 匿名文档：当前编辑链接就是自己的钥匙；可生成只读链接、换新编辑链接、关闭只读链接。
+      parts.push(
+        btn('复制当前编辑链接', async () => {
+          reveal('编辑链接（能看能写）', location.origin + '/d/' + guestToken);
+        },'btn'),
+        btn('生成只读链接', async () => {
+          const r = await api(base+'/share','POST',{ mode:'read', days:days() });
+          reveal('只读链接（只能看）', location.origin + r.path);
+        },'btn ghost'),
+        btn('换新编辑链接（旧的立即失效）', () =>
+          confirmAction('换新编辑链接？','旧编辑链接立即失效，拿到旧链接的人将进不来。', async () => {
+            const r = await api(base+'/share','POST',{ mode:'edit', days:days() });
+            if (isHome) { localStorage.setItem(homeKey, r.path.slice(3)); location.assign('/'); }
+            else location.assign(r.path);
+          }),'btn ghost'),
+        btn('关闭只读链接', () =>
+          confirmAction('关闭只读链接？','只读链接将立即失效，编辑链接不受影响。', async () => {
+            await api(base+'/share','DELETE'); notice('只读链接已关闭'); dialog.close();
+          }),'link danger'));
+    } else {
+      parts.push(
+        btn('生成编辑链接', async () => {
+          const r = await api(base+'/share','POST',{ mode:'edit', days:days() });
+          reveal('编辑链接（能看能写）', location.origin + r.path);
+        },'btn'),
+        btn('生成只读链接', async () => {
+          const r = await api(base+'/share','POST',{ mode:'read', days:days() });
+          reveal('只读链接（只能看）', location.origin + r.path);
+        },'btn ghost'),
+        btn('关闭全部链接', () =>
+          confirmAction('关闭全部链接？','编辑和只读链接将立即失效。', async () => {
+            await api(base+'/share','DELETE'); notice('分享已关闭'); dialog.close();
+          }),'link danger'));
+    }
+    pop('分享这篇文档', ...parts);
+  });
   if ($('#deleteDoc')) $('#deleteDoc').onclick = () =>
-    confirmAction('删除文档？','将移入文档回收站，可在文档列表恢复；分享链接同时关闭。', async () => {
-      await api(base,'DELETE'); location.assign('/board'); });
-  if (!readOnly && !guest) bodyEl.focus();
+    confirmAction('删除文档？','将移入文档回收站，可在全部文档里恢复；分享链接同时关闭。', async () => {
+      await api(base,'DELETE'); location.assign('/'); });
+  if (!readOnly) bodyEl.focus(); // 打开即写
 });
+

@@ -153,16 +153,25 @@ export async function create(c) {
   ]);
   return json({ id, title, version: 1 });
 }
+// 主页默认打开「上次那篇」：登录用户取最近编辑的一篇（含匿名文档），没有则 null，前端新建空白。
+export async function latest(c) {
+  const doc = await one(c, `SELECT id,title,updated_by,updated_at FROM docs
+    WHERE deleted_at IS NULL ORDER BY updated_at DESC, rowid DESC LIMIT 1`);
+  return json({ doc: doc || null });
+}
 export async function createAnon(c) {
   await limit(c, 'doc-anon:' + ip(c), 10, 3600);
   const count = await one(c, 'SELECT COUNT(*) AS n FROM docs WHERE deleted_at IS NULL');
   check(count.n < MAX_DOCS, 413, '文档数量已达上限');
+  const data = c.req.body ? await bigBody(c) : {};
+  const title = data.title ? cleanTitle(data.title) : '未命名文档';
+  const text = data.body === undefined ? '' : cleanBody(data.body);
   const id = uuid(), time = now(), token = random(32);
   await c.env.DB.batch([
     sql(c, 'INSERT INTO docs(id,title,body,version,created_by,created_at,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?)',
-      id, '未命名文档', '', 1, '匿名', time, '匿名', time),
+      id, title, text, 1, '匿名', time, '匿名', time),
     sql(c, 'INSERT INTO doc_edits(id,doc_id,version,editor,created_at,title,body) VALUES(?,?,?,?,?,?,?)',
-      uuid(), id, 1, '匿名', time, '未命名文档', ''),
+      uuid(), id, 1, '匿名', time, title, text),
     sql(c, 'INSERT INTO doc_shares(id,doc_id,token_hash,created_at,mode,expires_at) VALUES(?,?,?,?,?,?)',
       uuid(), id, await hash(token), time, 'edit', null)
   ]);
@@ -200,19 +209,22 @@ export async function historyRestore(c, id) {
     '该版本没有保存快照');
   return save(c, doc, { title: row.title || doc.title, body: row.body, baseVersion: doc.version }, c.user.username);
 }
-export async function share(c, id) {
-  await live(c, id);
-  const data = c.req.body ? await body(c) : {};
+async function makeShare(c, id, data) {
   const mode = data.mode === 'read' ? 'read' : 'edit';
   const days = Number(data.days);
   const expires = Number.isFinite(days) && days > 0 ? now() + Math.min(days, 3650) * 86400 : null;
   const token = random(32);
+  // 同模式换新：旧链接立即失效；不设有效期则长期有效，不做自动过期。
   await c.env.DB.batch([
     sql(c, 'UPDATE doc_shares SET revoked=1 WHERE doc_id=? AND revoked=0 AND mode=?', id, mode),
     sql(c, 'INSERT INTO doc_shares(id,doc_id,token_hash,created_at,mode,expires_at) VALUES(?,?,?,?,?,?)',
       uuid(), id, await hash(token), now(), mode, expires)
   ]);
   return json({ path: '/d/' + token, mode, expiresAt: expires });
+}
+export async function share(c, id) {
+  await live(c, id);
+  return makeShare(c, id, c.req.body ? await body(c) : {});
 }
 export async function unshare(c, id) {
   await live(c, id);
@@ -251,6 +263,40 @@ export async function guestPut(c, token) {
   return save(c, doc, data, cleanName(data.nickname));
 }
 export async function guestDownload(c, token) { return exportDoc(await sharedDoc(c, token)); }
+
+// 匿名文档的编辑链接持有者也能管分享与历史；只读链接一律拒绝（接口层校验，不靠前端隐藏）。
+async function editableShared(c, token) {
+  const doc = await sharedDoc(c, token);
+  check(doc.share_mode === 'edit', 403, '只读链接不能修改');
+  return doc;
+}
+export async function guestShare(c, token) {
+  await limit(c, 'doc-guest-share:' + ip(c), 30, 3600);
+  const doc = await editableShared(c, token);
+  return makeShare(c, doc.id, c.req.body ? await body(c) : {});
+}
+export async function guestUnshare(c, token) {
+  const doc = await editableShared(c, token);
+  // 访客只关只读链接；关全部会把自己也锁在门外，那是管理员/登录用户的操作。
+  await run(c, "UPDATE doc_shares SET revoked=1 WHERE doc_id=? AND revoked=0 AND mode='read'", doc.id);
+  return json();
+}
+export async function guestHistoryGet(c, token, version) {
+  const doc = await editableShared(c, token);
+  const row = found(await one(c, `SELECT version,editor,created_at,title,body FROM doc_edits
+    WHERE doc_id=? AND version=? AND body IS NOT NULL ORDER BY created_at DESC LIMIT 1`, doc.id, Number(version)),
+    '该版本没有保存快照');
+  return json(row);
+}
+export async function guestHistoryRestore(c, token) {
+  const doc = await editableShared(c, token);
+  const data = await body(c);
+  const row = found(await one(c, `SELECT title,body FROM doc_edits
+    WHERE doc_id=? AND version=? AND body IS NOT NULL ORDER BY created_at DESC LIMIT 1`, doc.id, Number(data.version)),
+    '该版本没有保存快照');
+  return save(c, doc, { title: row.title || doc.title, body: row.body, baseVersion: doc.version },
+    cleanName(data.nickname));
+}
 
 export async function museList(c) {
   const docs = await all(c, `SELECT id,title,version,updated_by,updated_at FROM docs

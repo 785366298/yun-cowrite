@@ -12,6 +12,7 @@ function sqlite() {
   db.exec(readFileSync('migrations/0002_muse_api.sql','utf8'));
   db.exec(readFileSync('migrations/0003_docs.sql','utf8'));
   db.exec(readFileSync('migrations/0004_doc_revamp.sql','utf8'));
+  db.exec(readFileSync('migrations/0005_v2_reset_docs.sql','utf8'));
   return {
     prepare(query) {
       const stmt = db.prepare(query);

@@ -9,7 +9,7 @@ import * as docs from './docs.js';
 
 async function health(c) {
   const capacity=await usage(c);
-  return {status:'ok',authenticated:true,version:'1.3.3',
+  return {status:'ok',authenticated:true,version:'2.0.0',
     capacity:{...capacity,remaining:Math.max(0,capacity.maximum-capacity.total)}};
 }
 const routes=[];

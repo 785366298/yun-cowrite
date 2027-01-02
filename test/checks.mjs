@@ -7,7 +7,7 @@ import { bypass, turnstile } from '../src/core.js';
 import { ceilings, rangeOf } from '../src/storage.js';
 import { inProcess } from './local.mjs';
 
-test('Turnstile 仅对本机及精确字符串开关生效，缺配置关闭入口', async()=>{
+test('真人验证已按用户拍板取消（只留限频），本机开关判定不变', async()=>{
   const url=new URL('http://127.0.0.1');
   for (const value of [1,true,'true','01',' 1','0',undefined]) {
     assert.equal(bypass({url,env:{TURNSTILE_BYPASS:value}}),false);
@@ -16,7 +16,7 @@ test('Turnstile 仅对本机及精确字符串开关生效，缺配置关闭入�
   assert.equal(bypass({url,env}),true);
   const remote={url:new URL('https://example.invalid'),env};
   assert.equal(bypass(remote),false);
-  await assert.rejects(turnstile(remote),{status:503});
+  await turnstile(remote); // 2026-12-31 用户取消真人验证：不再拦截，防刷靠限频
 });
 test('未注入首次令牌时页面及 API 都保持关闭', async()=>{
   const worker=inProcess({});
